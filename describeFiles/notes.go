@@ -79,17 +79,9 @@ func main() {
 		os.Exit(1)
 	}
 
-	for _, filename := range args {
-		noteRecord, ok := notes[filename]
-		if ok {
-			tellUSR("Previous note:", fmt.Sprint(noteRecord))
-		}
-
-		newNote := readNoteFromPrompt(filename)
-		newTag := readTagFromPrompt(filename)
-		now := time.Now()
-		timestamp := now.Format("2006-Feb-02 15:04:05")
-		notes[filename] = record{note: newNote, date: timestamp, tag: newTag}
+	if !promptNotes(bufio.NewReader(os.Stdin), args, notes) {
+		tellUSR("No notes changed")
+		return
 	}
 
 	err = writeNotesFile(notes)
@@ -99,6 +91,27 @@ func main() {
 	}
 
 	tellUSR("Notes saved successfully")
+}
+
+func promptNotes(reader *bufio.Reader, filenames []string, notes map[string]record) bool {
+	changed := false
+	for _, filename := range filenames {
+		noteRecord, ok := notes[filename]
+		if ok {
+			tellUSR("Previous note:", fmt.Sprint(noteRecord))
+		}
+
+		newNote := readNoteFromPrompt(reader, filename)
+		if newNote == "" {
+			continue
+		}
+		newTag := readTagFromPrompt(reader, filename)
+		now := time.Now()
+		timestamp := now.Format("2006-Feb-02 15:04:05")
+		notes[filename] = record{note: newNote, date: timestamp, tag: newTag}
+		changed = true
+	}
+	return changed
 }
 
 func readNotesFile() (map[string]record, error) {
@@ -135,10 +148,8 @@ func readNotesFile() (map[string]record, error) {
 	return notes, nil
 }
 
-func readNoteFromPrompt(filename string) string {
-	reader := bufio.NewReader(os.Stdin)
-
-	fmt.Printf("Ente note for file %s:\n", filename)
+func readNoteFromPrompt(reader *bufio.Reader, filename string) string {
+	fmt.Printf("Enter note for file %s (Enter to skip and keep any existing note):\n", filename)
 	note, err := reader.ReadString('\n')
 	if err == io.EOF {
 		err = nil
@@ -148,9 +159,7 @@ func readNoteFromPrompt(filename string) string {
 	return strings.TrimSpace(note)
 }
 
-func readTagFromPrompt(filename string) string {
-	reader := bufio.NewReader(os.Stdin)
-
+func readTagFromPrompt(reader *bufio.Reader, filename string) string {
 	fmt.Printf("Tag for file %s (Enter to skip):\n", filename)
 	tag, err := reader.ReadString('\n')
 	if err == io.EOF {
@@ -215,7 +224,8 @@ OPTIONS:
 
 ADDING / UPDATING NOTES:
   • Run describeFiles with one or more filenames as arguments.
-  • The filename acts as the unique key — last entry overwrites.
+  • Press Enter at the note prompt to skip a file and keep its existing note, tag and timestamp.
+  • A new note replaces the previous entry for that filename.
   • Tags make it easy to filter and group notes later (visible in TUI and grep-friendly output).
 
 TUI KEYBOARD SHORTCUTS:
